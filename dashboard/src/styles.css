@@ -1,0 +1,204 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.status {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.status.live {
+  background: #166534;
+  color: #bbf7d0;
+}
+
+.status.offline {
+  background: #334155;
+  color: #94a3b8;
+}
+
+.error {
+  color: #fca5a5;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.stats {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.stat {
+  flex: 1;
+  background: #1e293b;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.stat .label {
+  display: block;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  margin-bottom: 0.25rem;
+}
+
+.stat .value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.alert-list {
+  list-style: none;
+}
+
+.alert-list li {
+  background: #1e293b;
+  border-radius: 0.5rem;
+  padding: 0.875rem 1rem;
+  margin-bottom: 0.5rem;
+  border-left: 4px solid #64748b;
+}
+
+.alert-list li.empty {
+  text-align: center;
+  color: #64748b;
+  border-left: none;
+}
+
+.alert-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+.conf {
+  font-size: 0.875rem;
+  color: #94a3b8;
+}
+
+.meta {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.filters,
+.exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.toolbar button {
+  font-size: 0.7rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.35rem;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.toolbar button.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr 280px;
+  }
+}
+
+.alert-list li.selected {
+  outline: 2px solid #2563eb;
+}
+
+.thumb {
+  margin-top: 0.5rem;
+  max-width: 100%;
+  border-radius: 0.35rem;
+  max-height: 80px;
+  object-fit: cover;
+}
+
+.detail-panel {
+  background: #1e293b;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  font-size: 0.85rem;
+}
+
+.detail-panel h2 {
+  font-size: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.detail-panel pre {
+  background: #0f172a;
+  padding: 0.5rem;
+  border-radius: 0.35rem;
+  overflow: auto;
+  font-size: 0.7rem;
+  margin: 0.75rem 0;
+}
+
+.detail-snap {
+  width: 100%;
+  border-radius: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.close-detail {
+  margin-top: 0.5rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: none;
+  border-radius: 0.35rem;
+  background: #334155;
+  color: #e2e8f0;
+  cursor: pointer;
+}

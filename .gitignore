@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dashboard/dist/
+.vite/
+
+# Runtime artifacts
+baseline/snapshots/*.jpg
+baseline/test_data/output/
+runs/
+*.log
+
+# Large downloads (fetch via Dataset/download_datasets.py)
+Dataset/downloads/
+Dataset/videos/
+Dataset/scb_bow_turn_head/
+Dataset/**/*.jpg
+Dataset/**/*.jpeg
+Dataset/**/*.png
+Dataset/**/*.mp4
+Dataset/**/*.zip
+Dataset/**/*.tar
+Dataset/**/*.tar.gz
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.cursor/
+
+# Local model caches (yolov8 auto-download)
+*.pt.bak

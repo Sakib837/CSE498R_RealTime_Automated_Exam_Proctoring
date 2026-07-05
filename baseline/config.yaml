@@ -1,0 +1,58 @@
+# Full proctoring pipeline configuration (Proposal v2.2 — Phases A–E)
+
+capture:
+  width: 640  height: 480
+  fps_limit: 30
+
+detection:
+  model: yolov8n.pt
+  confidence: 0.4
+  device: auto
+  object_classes:
+  - cell phone
+  - book
+  - laptop
+
+pose:
+  min_detection_confidence: 0.5
+  min_tracking_confidence: 0.5
+  model_complexity: 1
+
+rules:
+  head_yaw_threshold_deg: 35.0
+  head_yaw_window_sec: 3.0
+  head_yaw_integrated_threshold: 90.0
+  head_yaw_baseline_alpha: 0.02
+  hand_proximity_margin_px: 60
+  desk_polygon_bottom_ratio: 0.55
+  temporal_smoothing_frames: 5
+  alert_cooldown_sec: 2.0
+  object_confidence_min: 0.5
+
+telemetry:
+  max_payload_bytes: 1024
+  max_events: 10000
+  window_sec: 3.0
+  # Uncomment to forward alerts to backend (Phase E):
+  # backend_url: http://localhost:8000
+  remote_max_queue: 500
+
+stgcn:
+  enabled: true
+  sequence_frames: 90
+  max_persons: 32
+  model_path: baseline/models/stgcn_full.pt
+  cheat_threshold: 0.65
+  ablation_mode: full
+  device: auto
+
+tracking:
+  enabled: true
+  iou_threshold: 0.5
+  max_age: 30
+
+snapshots:
+  enabled: true
+  buffer_sec: 4.0
+  output_dir: baseline/snapshots
+  jpeg_quality: 75

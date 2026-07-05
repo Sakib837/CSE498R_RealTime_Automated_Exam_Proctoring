@@ -1,0 +1,74 @@
+Project Title: Real-Time Automated Exam Proctoring: A High-Performance Spatio-Temporal Edge Computing Framework for Classroom Anomaly Detection and Alerting
+
+Executive Summary
+This project develops a research paper and a working prototype for real-time automated exam proctoring. The system runs a Python edge inference engine (YOLO workspace segmentation + MediaPipe pose estimation + ST-GCN multimodal fusion) integrated with a FastAPI backend and a lightweight React dashboard. The research contribution emphasizes spatio-temporal behavior analysis via a novel ST-GCN architecture, multimodal fusion, and edge optimizations toward near-30 FPS on commodity hardware. A future C++ Drogon port remains on the roadmap for maximum throughput.
+
+Deliverables
+- Research paper (draft + final) with experiments, ablation studies, and dataset description
+- Working prototype that processes CCTV/RTSP feeds, emits alerts, shows live dashboard with snapshot thumbnails and event export (single-camera MVP)
+- Reproducible GitHub artifact: code, model checkpoints, dataset labeling guide, and README
+
+Scope & Constraints
+- Implementation (v2.2): Python inference pipeline + FastAPI backend + React dashboard. Pre-trained models and transfer learning are used.
+- Long-term target: C++ native engine (Drogon, ONNX/TensorRT) as described in v2.1; not required for MVP reproducibility.
+- Hardware: commodity lab machines (CPU + optional mid-range GPU).
+
+Data Plan
+- Primary sources: mock exam recordings, advisor-provided footage (with approval), public datasets.
+- Labeling: workspace occupancy, object classes, short cheat/non-cheat windows for ST-GCN.
+- Augmentation: lighting, angle, occlusion synthesis.
+
+Technical Architecture (Full prototype — Phases A–E)
+
+1) Edge Inference Engine (Python)
+  - Video: RTSP/USB/file → OpenCV capture
+  - Phase 1: YOLOv8n workspace + object cues (phone, paper, laptop)
+  - Phase 2: MediaPipe pose + solvePnP head yaw
+  - Phase 3: Rule heuristics (head yaw integration, hand-proximity polygon, object confidence)
+  - Phase 4: ST-GCN with skeleton + gaze + object multimodal fusion (enabled by default in v2.2)
+  - Phase C: IoU tracking for persistent person_id and desk ROI
+  - Snapshots: 4 s ring buffer → JPEG on alert for dashboard playback
+
+2) Backend & Dashboard
+  - FastAPI: compact telemetry via HTTP/WebSocket, PostgreSQL persistence
+  - React dashboard: live alert list, type filters, snapshot thumbnails, CSV/JSON export, event detail panel
+  - Optional API key auth on ingest and read paths
+
+Research & Novelty
+- ST-GCN with upper-body emphasis, gaze attention, sparse object fusion
+- Ablations: skeleton-only, skeleton+gaze, skeleton+gaze+objects
+- Interpretable telemetry: integrated angular deviation, proximity breach across desk polygons
+
+Evaluation & Success Metrics
+- Paper: precision, recall, F1 in 3 s windows; ROC/PR curves
+- Prototype: latency (ms), FPS, payload size (<1 KB), CPU/GPU utilization
+- Honest reporting of MVP limitations and false-positive mitigation (temporal smoothing, two-stage rule+ML)
+
+Phases & Status (v2.2)
+Phase A — Setup & Baseline          [COMPLETE]
+Phase B — Detection Pipeline        [COMPLETE]
+Phase C — Tracking & Identity       [COMPLETE]
+Phase D — ST-GCN & Fusion           [COMPLETE — enabled in default config]
+Phase E — Integration & Dashboard   [COMPLETE — export + snapshots]
+Phase F — Paper & C++ port          [IN PROGRESS]
+
+Findings since v2.1
+- Python stack achieves reproducible end-to-end integration faster than C++ for paper experiments.
+- ST-GCN full ablation checkpoint included; rule-only mode available via config.
+- Snapshot ring buffer satisfies 3–5 s review requirement without storing full video.
+- API key gating recommended for any non-localhost deployment.
+
+Risks & Mitigations
+- Limited labeled data → mock recordings, augmentation, transfer learning
+- Performance below 30 FPS → profiling, resolution reduction, future TensorRT port
+- False positives → temporal smoothing, thresholds, rule + ST-GCN confirmation
+- Privacy → compact telemetry default, consent, anonymization documentation
+
+Resources & Team Roles
+- Lead: pipeline, ST-GCN, integration
+- Team: labeling, frontend, experiment logging
+- Advisor: footage access, ethics oversight
+
+Contact & Version
+Author: Md. Nazmul Hasan Sakib
+Version: 2.2 — updated 2026-07-05 (full-model prototype + GitHub artifact)

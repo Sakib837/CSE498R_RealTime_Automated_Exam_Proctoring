@@ -1,0 +1,134 @@
+Project Title: Real-Time Automated Exam Proctoring — Full Prototype (v3.0)
+
+Author: Md. Nazmul Hasan Sakib
+Version: 3.0 — 2026-07-05
+Repository: CSE498R_RealTime_Automated_Exam_Proctoring
+
+---
+
+## Executive Summary
+
+v3.0 documents the **shipped GitHub artifact** after five review/fix iterations. The system is a Python + FastAPI + React stack implementing Phases A–E of the research plan: YOLO detection, IoU tracking, MediaPipe pose, rule heuristics, multimodal ST-GCN, snapshot capture, PostgreSQL persistence, and a live monitoring dashboard.
+
+---
+
+## Updated Project Structure
+
+```
+CSE498R_RealTime_Automated_Exam_Proctoring/     # GitHub repository root
+├── README.md                                     # Primary repo documentation
+├── .gitignore
+├── Proposal/
+│   ├── Proposal v2.2.txt                         # Full-model scope (pre-ship)
+│   └── Proposal v3.0.txt                         # This document
+├── baseline/                                     # Inference engine (ProctoringPipeline)
+│   ├── config.yaml                               # Full-model defaults
+│   ├── run_baseline.py                           # CLI entry point
+│   ├── pipeline.py                               # ProctoringPipeline orchestrator
+│   ├── capture/                                  # OpenCV sources (webcam/RTSP/file)
+│   ├── detection/                                # YOLOv8 workspace + objects
+│   ├── tracking/                                 # IoU person/desk tracker
+│   ├── pose/                                     # MediaPipe + head pose (solvePnP)
+│   ├── rules/                                    # Heuristic anomaly engine
+│   ├── stgcn/                                    # ST-GCN model, scorer, ablations
+│   ├── snapshots/                                # Ring buffer → JPEG on alert
+│   ├── telemetry/                                # Compact JSON + remote client
+│   ├── models/                                   # ST-GCN checkpoints (*.pt)
+│   ├── tests/                                    # Unit tests (43+ cases)
+│   └── test_data/                                # Demo video + output dir
+├── backend/
+│   ├── app/
+│   │   ├── main.py                               # FastAPI v2.1 (REST, WS, export, snapshots)
+│   │   ├── db.py                                 # SQLAlchemy + PostgreSQL
+│   │   └── schemas.py                            # Pydantic alert validation
+│   ├── docker-compose.yml                        # PostgreSQL service
+│   ├── run.py                                    # uvicorn launcher
+│   └── tests/
+├── dashboard/
+│   ├── src/App.jsx                               # Live monitor, filters, export, detail panel
+│   ├── vite.config.js                            # Dev proxy → backend
+│   └── package.json
+├── training/                                     # YOLO + ST-GCN training scripts
+├── Dataset/                                      # Download scripts, labeling taxonomy
+└── reproducibility/                              # Pinned constraints, reproduction steps
+```
+
+Parent workspace (`CSE498R/`) additionally holds paper drafts, literature review, and `PROJECT_README.md` / `DEVELOPMENT_PROCESS.md` for course-level documentation.
+
+---
+
+## Component Responsibilities
+
+### baseline/ — Edge inference (ProctoringPipeline)
+
+| Module | Role |
+|--------|------|
+| capture | Frame acquisition with FPS throttling |
+| detection | YOLOv8n persons + phone/book/laptop cues |
+| tracking | Persistent person_id via IoU |
+| pose | Per-ROI MediaPipe landmarks + yaw/pitch |
+| rules | HEAD_YAW, HAND_PROXIMITY, OBJECT_DETECTED |
+| stgcn | Multimodal cheat classifier (full ablation) |
+| snapshots | 4 s ring buffer; filename in alert details |
+| telemetry | <1 KB JSON events; optional HTTP forward |
+
+### backend/ — Telemetry service
+
+- `POST /api/alerts` — ingest compact alerts
+- `GET /api/alerts` — list with camera_id + alert_type filters
+- `GET /api/alerts/export` — CSV/JSON with details_json
+- `GET /api/snapshots/{filename}` — JPEG serving (token query for `<img>`)
+- `WS /ws/live` — dashboard live stream (full AlertOut payload)
+- `WS /ws/alerts` — pipeline ingest socket
+- `GET /health` — DB + snapshot root status
+
+### dashboard/ — React monitor
+
+- Vite dev proxy (no API key in bundle for local dev)
+- WebSocket with auto-reconnect
+- Alert type filters, CSV/JSON export, event detail panel
+- Snapshot thumbnails via `/api/snapshots`
+
+---
+
+## Configuration Profiles
+
+| Profile | File | Use case |
+|---------|------|----------|
+| Full model | `baseline/config.yaml` | ST-GCN on, snapshots on, backend_url commented |
+| E2E | Uncomment `telemetry.backend_url` | Pipeline → backend → dashboard |
+| Rule-only | `stgcn.enabled: false` | Fast demo without GPU checkpoint |
+| Production | Set `PROCTOR_API_KEY`, `REQUIRE_API_KEY=true` | Network deployment |
+
+---
+
+## Iteration Summary (5 review cycles)
+
+| Iter | Focus | Key changes |
+|------|-------|-------------|
+| 1 | Design, security, bugs | WS broadcast includes details; ingest error handling; snapshot module |
+| 2 | Security hardening | `secrets.compare_digest`; CSV formula escape; WS ingest caps |
+| 3 | Dashboard & ops | Vite proxy; WS reconnect; alert merge by id |
+| 4 | Pipeline robustness | ST-GCN buffer prune; repo-root snapshots; skip corrupt frames |
+| 5 | Tests & docs | snapshot tests; backend health test; v3.0 structure doc |
+
+---
+
+## Research Trajectory (unchanged)
+
+- Paper deliverable: precision/recall/F1, ablations, ROC/PR
+- Future C++ Drogon port for 30 FPS multi-camera (Phase F+)
+- Ethics: consent, compact telemetry, documented limitations
+
+---
+
+## Success Criteria (v3.0)
+
+- [x] End-to-end single-camera prototype
+- [x] ST-GCN multimodal path integrated (with checkpoint warning if missing)
+- [x] Dashboard live + export + snapshots
+- [x] Reproducible GitHub repo with tests passing
+- [ ] Multi-camera orchestration (future)
+- [ ] C++ edge engine (future)
+
+Contact: Md. Nazmul Hasan Sakib
