@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -126,9 +127,13 @@ class ProctoringPipeline:
             from baseline.snapshots.ring_buffer import SnapshotRingBuffer
 
             repo_root = Path(__file__).resolve().parent.parent
-            out_dir = Path(snap_cfg.get("output_dir", "baseline/snapshots"))
-            if not out_dir.is_absolute():
-                out_dir = repo_root / out_dir
+            snap_env = os.getenv("SNAPSHOT_ROOT")
+            if snap_env:
+                out_dir = Path(snap_env).resolve()
+            else:
+                out_dir = Path(snap_cfg.get("output_dir", "baseline/snapshots"))
+                if not out_dir.is_absolute():
+                    out_dir = repo_root / out_dir
             self._snapshot_buffer = SnapshotRingBuffer(
                 buffer_sec=snap_cfg.get("buffer_sec", 4.0),
                 fps=cap_cfg.get("fps_limit", 30),

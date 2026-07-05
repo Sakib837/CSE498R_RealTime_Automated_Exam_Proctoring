@@ -27,6 +27,7 @@ REQUIRE_API_KEY = os.getenv("REQUIRE_API_KEY", "false").lower() in ("1", "true",
 MAX_WS_CLIENTS = int(os.getenv("MAX_WS_CLIENTS", "50"))
 MAX_WS_INGEST_CLIENTS = int(os.getenv("MAX_WS_INGEST_CLIENTS", "10"))
 MAX_ALERTS_PER_MINUTE = int(os.getenv("MAX_ALERTS_PER_MINUTE", "600"))
+MAX_GLOBAL_ALERTS_PER_MINUTE = int(os.getenv("MAX_GLOBAL_ALERTS_PER_MINUTE", "1200"))
 MAX_WS_MESSAGE_BYTES = int(os.getenv("MAX_WS_MESSAGE_BYTES", "2048"))
 SNAPSHOT_ROOT = Path(os.getenv("SNAPSHOT_ROOT", "baseline/snapshots")).resolve()
 
@@ -86,15 +87,21 @@ def _safe_snapshot_path(name: str) -> Path:
 
 
 def _rate_limit(camera_id: str) -> None:
-    minute_key = f"{camera_id}:{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    minute = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
+    global_key = f"_global:{minute}"
+    cam_key = f"{camera_id}:{minute}"
     with _rate_lock:
-        count = _rate_counter.get(minute_key, 0) + 1
-        _rate_counter[minute_key] = count
-        if len(_rate_counter) > 120:
-            stale = sorted(_rate_counter)[:-60]
+        global_count = _rate_counter.get(global_key, 0) + 1
+        cam_count = _rate_counter.get(cam_key, 0) + 1
+        _rate_counter[global_key] = global_count
+        _rate_counter[cam_key] = cam_count
+        if len(_rate_counter) > 240:
+            stale = sorted(_rate_counter)[:-120]
             for k in stale:
                 _rate_counter.pop(k, None)
-    if count > MAX_ALERTS_PER_MINUTE:
+    if global_count > MAX_GLOBAL_ALERTS_PER_MINUTE:
+        raise HTTPException(status_code=429, detail="Global rate limit exceeded")
+    if cam_count > MAX_ALERTS_PER_MINUTE:
         raise HTTPException(status_code=429, detail="Rate limit exceeded")
 
 
@@ -156,7 +163,12 @@ def startup() -> None:
 
 
 @app.get("/health")
-def health(db: Session = Depends(get_db)) -> dict:
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/health/detail")
+def health_detail(db: Session = Depends(get_db), _: None = Depends(_optional_read_auth)) -> dict:
     db_ok = True
     try:
         db.execute(text("SELECT 1"))
@@ -181,6 +193,18 @@ async def create_alert(
     record = _persist_alert(alert, db)
     await _broadcast(record)
     return _to_out(record)
+
+
+@app.get("/api/alerts/stats")
+def alert_stats(
+    db: Session = Depends(get_db),
+    _: None = Depends(_optional_read_auth),
+) -> dict:
+    rows = db.query(AlertRecord.alert_type, AlertRecord.id).all()
+    by_type: dict[str, int] = {}
+    for alert_type, _ in rows:
+        by_type[alert_type] = by_type.get(alert_type, 0) + 1
+    return {"total": len(rows), "by_type": by_type}
 
 
 @app.get("/api/alerts", response_model=List[AlertOut])
@@ -259,7 +283,7 @@ def get_snapshot(
 async def websocket_live(websocket: WebSocket) -> None:
     """Subscribe-only stream for React dashboard."""
     if API_KEY:
-        key = websocket.headers.get("x-api-key")
+        key = websocket.headers.get("x-api-key") or websocket.query_params.get("token")
         if not _keys_match(key, API_KEY):
             await websocket.close(code=1008)
             return

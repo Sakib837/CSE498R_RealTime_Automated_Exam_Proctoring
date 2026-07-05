@@ -1,254 +1,248 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-
-const API_BASE = import.meta.env.VITE_API_URL || "";
-const SNAPSHOT_TOKEN = import.meta.env.VITE_SNAPSHOT_TOKEN || "";
-const WS_BASE =
-  import.meta.env.VITE_WS_URL ||
-  `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws/live`;
-
-const ALERT_COLORS = {
-  HEAD_YAW: "#f59e0b",
-  HAND_PROXIMITY: "#ef4444",
-  OBJECT_DETECTED: "#8b5cf6",
-  STGCN_CHEAT: "#dc2626",
-};
-
-const ALERT_TYPES = ["ALL", "HEAD_YAW", "HAND_PROXIMITY", "OBJECT_DETECTED", "STGCN_CHEAT"];
-
-function authHeaders() {
-  const h = {};
-  const key = import.meta.env.VITE_API_KEY;
-  if (key) h["X-API-Key"] = key;
-  return h;
-}
-
-function parseDetails(detailsJson) {
-  if (!detailsJson) return {};
-  try {
-    return typeof detailsJson === "string" ? JSON.parse(detailsJson) : detailsJson;
-  } catch {
-    return {};
-  }
-}
-
-function snapshotUrl(details) {
-  const raw = details?.snapshot || details?.d?.snapshot;
-  if (!raw) return null;
-  const base = raw.split(/[/\\]/).pop();
-  const q = SNAPSHOT_TOKEN ? `?token=${encodeURIComponent(SNAPSHOT_TOKEN)}` : "";
-  return `${API_BASE}/api/snapshots/${encodeURIComponent(base)}${q}`;
-}
-
-function mergeAlerts(prev, incoming) {
-  const byId = new Map();
-  for (const a of prev) {
-    if (a.id != null) byId.set(a.id, a);
-  }
-  for (const a of incoming) {
-    if (a.id != null) byId.set(a.id, a);
-    else prev.push(a);
-  }
-  const merged = [...byId.values()];
-  if (merged.length < prev.length + incoming.length) {
-    for (const a of incoming) {
-      if (a.id == null) merged.push(a);
-    }
-  }
-  return merged.slice(-100);
-}
-
-export default function App() {
-  const [alerts, setAlerts] = useState([]);
-  const [connected, setConnected] = useState(false);
-  const [error, setError] = useState(null);
-  const [filter, setFilter] = useState("ALL");
-  const [selected, setSelected] = useState(null);
-  const wsRef = useRef(null);
-  const reconnectRef = useRef(null);
-
-  const fetchHistory = useCallback(async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/alerts?limit=50`, { headers: authHeaders() });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setAlerts((prev) => mergeAlerts(prev, data.reverse()));
-      setError(null);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, []);
-
-  const exportAlerts = useCallback(async (format) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/alerts/export?format=${format}&limit=500`, {
-        headers: authHeaders(),
-      });
-      if (!res.ok) throw new Error(`Export failed: HTTP ${res.status}`);
-      const blob =
-        format === "csv"
-          ? await res.blob()
-          : new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `alerts_export.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, []);
-
-  const connectWs = useCallback(() => {
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
-    try {
-      const ws = new WebSocket(WS_BASE);
-      wsRef.current = ws;
-      ws.onopen = () => {
-        setConnected(true);
-        if (reconnectRef.current) {
-          clearTimeout(reconnectRef.current);
-          reconnectRef.current = null;
-        }
-      };
-      ws.onclose = () => {
-        setConnected(false);
-        reconnectRef.current = setTimeout(connectWs, 3000);
-      };
-      ws.onerror = () => setConnected(false);
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          setAlerts((prev) => mergeAlerts(prev, [msg]));
-        } catch {
-          /* ignore malformed live payloads */
-        }
-      };
-    } catch (e) {
-      setError(e.message);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchHistory();
-    connectWs();
-    const interval = setInterval(fetchHistory, 10000);
-    return () => {
-      clearInterval(interval);
-      if (reconnectRef.current) clearTimeout(reconnectRef.current);
-      if (wsRef.current) wsRef.current.close();
-    };
-  }, [fetchHistory, connectWs]);
-
-  const filtered = useMemo(
-    () => (filter === "ALL" ? alerts : alerts.filter((a) => a.alert_type === filter)),
-    [alerts, filter]
-  );
-
-  const stats = useMemo(() => {
-    const byType = {};
-    for (const t of ALERT_TYPES.slice(1)) byType[t] = 0;
-    for (const a of alerts) byType[a.alert_type] = (byType[a.alert_type] || 0) + 1;
-    return byType;
-  }, [alerts]);
-
-  return (
-    <div className="app">
-      <header>
-        <h1>CSE498R Exam Proctoring</h1>
-        <span className={`status ${connected ? "live" : "offline"}`}>
-          {connected ? "Live" : "Reconnecting…"}
-        </span>
-      </header>
-      {error && <p className="error">{error}</p>}
-
-      <section className="toolbar">
-        <div className="filters">
-          {ALERT_TYPES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={filter === t ? "active" : ""}
-              onClick={() => setFilter(t)}
-            >
-              {t === "ALL" ? "All" : t.replace("_", " ")}
-            </button>
-          ))}
-        </div>
-        <div className="exports">
-          <button type="button" onClick={() => exportAlerts("csv")}>Export CSV</button>
-          <button type="button" onClick={() => exportAlerts("json")}>Export JSON</button>
-        </div>
-      </section>
-
-      <section className="stats">
-        <div className="stat">
-          <span className="label">Total alerts</span>
-          <span className="value">{alerts.length}</span>
-        </div>
-        <div className="stat">
-          <span className="label">ST-GCN</span>
-          <span className="value">{stats.STGCN_CHEAT || 0}</span>
-        </div>
-        <div className="stat">
-          <span className="label">Rule alerts</span>
-          <span className="value">
-            {(stats.HEAD_YAW || 0) + (stats.HAND_PROXIMITY || 0) + (stats.OBJECT_DETECTED || 0)}
-          </span>
-        </div>
-      </section>
-
-      <div className="layout">
-        <ul className="alert-list">
-          {filtered.length === 0 && <li className="empty">No alerts yet</li>}
-          {[...filtered].reverse().map((a, i) => {
-            const details = parseDetails(a.details_json);
-            const snap = snapshotUrl(details);
-            return (
-              <li
-                key={a.id ?? `${a.timestamp_sec}-${a.alert_type}-${i}`}
-                className={selected?.id === a.id ? "selected" : ""}
-                style={{ borderLeftColor: ALERT_COLORS[a.alert_type] || "#64748b" }}
-                onClick={() => setSelected(a)}
-                onKeyDown={(e) => e.key === "Enter" && setSelected(a)}
-                role="button"
-                tabIndex={0}
-              >
-                <div className="alert-header">
-                  <strong>{a.alert_type}</strong>
-                  <span className="conf">{(a.confidence * 100).toFixed(0)}%</span>
-                </div>
-                <div className="meta">
-                  Person {a.person_id} · Cam {a.camera_id} · t={a.timestamp_sec?.toFixed?.(1) ?? a.timestamp_sec}s
-                </div>
-                {snap && <img className="thumb" src={snap} alt="Alert snapshot" loading="lazy" />}
-              </li>
-            );
-          })}
-        </ul>
-
-        {selected && (
-          <aside className="detail-panel">
-            <h2>Event detail</h2>
-            <p><strong>Type:</strong> {selected.alert_type}</p>
-            <p><strong>Confidence:</strong> {(selected.confidence * 100).toFixed(1)}%</p>
-            <p><strong>Person:</strong> {selected.person_id}</p>
-            <p><strong>Camera:</strong> {selected.camera_id}</p>
-            <p><strong>Window:</strong> {selected.window_sec}s</p>
-            <pre>{JSON.stringify(parseDetails(selected.details_json), null, 2)}</pre>
-            {snapshotUrl(parseDetails(selected.details_json)) && (
-              <img
-                className="detail-snap"
-                src={snapshotUrl(parseDetails(selected.details_json))}
-                alt="Selected alert snapshot"
-              />
-            )}
-            <button type="button" className="close-detail" onClick={() => setSelected(null)}>Close</button>
-          </aside>
-        )}
-      </div>
-    </div>
-  );
-}
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ALERT_LABELS, ALERT_TYPES } from "./constants/alerts";
+import { useAlertFeed } from "./hooks/useAlertFeed";
+import { exportAlerts, parseDetails, snapshotUrl } from "./lib/api";
+
+const CONNECTION_LABEL = {
+  live: "Live",
+  connecting: "Connecting",
+  offline: "Reconnecting",
+  auth_error: "Auth error",
+};
+
+function formatTime(alert) {
+  if (alert.created_at) {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        dateStyle: "short",
+        timeStyle: "medium",
+      }).format(new Date(alert.created_at));
+    } catch {
+      /* fall through */
+    }
+  }
+  const ts = alert.timestamp_sec;
+  return ts != null ? `t=${Number(ts).toFixed(1)}s` : "—";
+}
+
+function SnapshotImage({ details, className }) {
+  const url = snapshotUrl(details);
+  const [failed, setFailed] = useState(false);
+  if (!url) return null;
+  if (failed) return <p className="thumb-error">Snapshot unavailable</p>;
+  return (
+    <img
+      className={className}
+      src={url}
+      alt="Alert snapshot"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function EventDetail({ alert, onClose }) {
+  const details = parseDetails(alert.details_json);
+  const conf = Number(alert.confidence);
+  return (
+    <>
+      <h2 id="detail-title">Event detail</h2>
+      <p className="detail-row"><strong>Type:</strong> {alert.alert_type}</p>
+      <p className="detail-row">
+        <strong>Confidence:</strong>{" "}
+        {Number.isFinite(conf) ? `${(conf * 100).toFixed(1)}%` : "—"}
+      </p>
+      <p className="detail-row"><strong>Person:</strong> {alert.person_id}</p>
+      <p className="detail-row"><strong>Camera:</strong> {alert.camera_id}</p>
+      <p className="detail-row"><strong>Time:</strong> {formatTime(alert)}</p>
+      <pre>{JSON.stringify(details, null, 2)}</pre>
+      <SnapshotImage details={details} className="detail-snap" />
+      <button type="button" className="btn-secondary" style={{ width: "100%", marginTop: "0.5rem" }} onClick={onClose}>
+        Close
+      </button>
+    </>
+  );
+}
+
+export default function App() {
+  const { alerts, connection, error, setError, loading } = useAlertFeed();
+  const [filter, setFilter] = useState("ALL");
+  const [selected, setSelected] = useState(null);
+  const [exporting, setExporting] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "dark");
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e) => e.key === "Escape" && setSelected(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    localStorage.setItem("theme", next);
+  };
+
+  const handleExport = useCallback(async (format) => {
+    setExporting(format);
+    setError(null);
+    try {
+      const result = await exportAlerts(format);
+      const blob =
+        format === "csv"
+          ? result
+          : new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `alerts_export.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setExporting(null);
+    }
+  }, [setError]);
+
+  const filtered = useMemo(
+    () => (filter === "ALL" ? alerts : alerts.filter((a) => a.alert_type === filter)),
+    [alerts, filter]
+  );
+
+  const stats = useMemo(() => {
+    const byType = {};
+    for (const t of ALERT_TYPES.slice(1)) byType[t] = 0;
+    for (const a of alerts) byType[a.alert_type] = (byType[a.alert_type] || 0) + 1;
+    return byType;
+  }, [alerts]);
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="brand">
+          <h1>CSE498R Exam Proctoring</h1>
+          <span className="subtitle">Real-time anomaly monitor</span>
+        </div>
+        <div className="header-actions">
+          <span className={`status-pill ${connection}`} aria-live="polite">
+            {CONNECTION_LABEL[connection] || connection}
+          </span>
+          <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme">
+            {theme === "dark" ? "☀" : "☾"}
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div className="banner-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading && (
+        <div className="loading-bar" aria-hidden="true">
+          <span />
+        </div>
+      )}
+
+      <section className="toolbar" aria-label="Filters and export">
+        <div className="chip-group" role="group" aria-label="Alert type filter">
+          {ALERT_TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`chip ${filter === t ? "active" : ""}`}
+              aria-pressed={filter === t}
+              onClick={() => setFilter(t)}
+            >
+              {ALERT_LABELS[t] || t}
+            </button>
+          ))}
+        </div>
+        <div className="chip-group">
+          <button type="button" className="btn-secondary" disabled={!!exporting} onClick={() => handleExport("csv")}>
+            {exporting === "csv" ? "Exporting…" : "Export CSV"}
+          </button>
+          <button type="button" className="btn-secondary" disabled={!!exporting} onClick={() => handleExport("json")}>
+            {exporting === "json" ? "Exporting…" : "Export JSON"}
+          </button>
+        </div>
+      </section>
+
+      <section className="stats-grid" aria-label="Alert statistics">
+        <div className="stat-card">
+          <span className="label">Shown (buffer)</span>
+          <span className="value">{alerts.length}</span>
+        </div>
+        {ALERT_TYPES.slice(1).map((t) => (
+          <div key={t} className="stat-card" data-type={t}>
+            <span className="label">{ALERT_LABELS[t]}</span>
+            <span className="value">{stats[t] || 0}</span>
+          </div>
+        ))}
+      </section>
+
+      <div className={`layout-main ${selected ? "has-detail" : ""}`}>
+        <ul className="alert-list" role="list" aria-label="Alert feed">
+          {filtered.length === 0 && !loading && (
+            <li className="alert-card empty">No alerts yet — start the pipeline to see events.</li>
+          )}
+          {[...filtered].reverse().map((a, i) => {
+            const details = parseDetails(a.details_json);
+            const conf = Number(a.confidence);
+            const isSelected = selected?.id === a.id;
+            return (
+              <li key={a.id ?? `${a.timestamp_sec}-${a.alert_type}-${i}`}>
+                <button
+                  type="button"
+                  className={`alert-card ${isSelected ? "selected" : ""}`}
+                  data-alert-type={a.alert_type}
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => setSelected(a)}
+                  style={{ width: "100%", textAlign: "left" }}
+                >
+                  <div className="alert-card-header">
+                    <span className="alert-type-badge">{a.alert_type}</span>
+                    <span className="confidence">
+                      {Number.isFinite(conf) ? `${(conf * 100).toFixed(0)}%` : "—"}
+                    </span>
+                  </div>
+                  <div className="alert-meta">
+                    Person {a.person_id} · Cam {a.camera_id} · {formatTime(a)}
+                  </div>
+                  <SnapshotImage details={details} className="thumb" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {selected && (
+          <aside className="detail-panel desktop-only" aria-labelledby="detail-title">
+            <EventDetail alert={selected} onClose={() => setSelected(null)} />
+          </aside>
+        )}
+      </div>
+
+      {selected && (
+        <div
+          className="detail-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="detail-title"
+          onClick={() => setSelected(null)}
+        >
+          <div className="detail-panel" onClick={(e) => e.stopPropagation()}>
+            <EventDetail alert={selected} onClose={() => setSelected(null)} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
